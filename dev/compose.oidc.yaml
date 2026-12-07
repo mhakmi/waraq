@@ -1,0 +1,39 @@
+# PAPERLESS_TEST_OIDC=1 dev/test-server.sh up
+services:
+  broker:
+    mem_limit: 160m
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.46.0
+    mem_limit: 120m
+    command: ["dex", "serve", "/etc/dex/fixture.yaml"]
+    volumes:
+      - ./dex.fixture.yaml:/etc/dex/fixture.yaml:ro
+
+  paperless:
+    image: &paperless-image ghcr.io/paperless-ngx/paperless-ngx:3.4.2
+    mem_limit: 1400m
+    depends_on:
+      - dex
+      - dex-issuer-mismatch
+    environment:
+      PAPERLESS_TASK_WORKERS: "1"
+      PAPERLESS_THREADS_PER_WORKER: "1"
+      PAPERLESS_APPS: allauth.socialaccount.providers.openid_connect
+      PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL: http
+      PAPERLESS_SOCIAL_AUTO_SIGNUP: "false"
+      PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS: "false"
+      PAPERLESS_SOCIALACCOUNT_PROVIDERS: >-
+        {"openid_connect":{"OAUTH_PKCE_ENABLED":true,"APPS":[{"provider_id":"dex","name":"Dex test provider",
+        "client_id":"waraq-paperless-fixture","secret":"waraq-dex-local-fixture-client-secret",
+        "settings":{"server_url":"http://dex:5556/dex"}}]}}
+
+  # Use the same Dex keys with a different expected issuer.
+  dex-issuer-mismatch:
+    image: *paperless-image
+    mem_limit: 64m
+    healthcheck:
+      disable: true
+    entrypoint: ["python3", "-m", "http.server", "5556", "--directory", "/oidc-fixture"]
+    volumes:
+      - ./oidc-issuer-mismatch.json:/oidc-fixture/.well-known/openid-configuration:ro

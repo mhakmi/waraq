@@ -38,17 +38,23 @@ flowchart TD
     Parse -- "http to a public host" --> Failed
     Parse -- "cannot be read" --> Address
     Parse --> Probe["OPTIONS /api/token/<br/>Accept: version=10<br/>no sign-in needed"]
-    Probe -- "names the Paperless token view" --> Credentials["Username and password,<br/>or an API token"]
+    Probe -- "names the Paperless token view" --> Credentials["Choose a sign-in method"]
     Probe -- "no answer, TLS error, web page, 406" --> Failed["Checklist<br/>with the cause and the fix"]
-    Credentials --> Token["POST /api/token/"]
+    Credentials -- "password" --> Token["POST /api/token/"]
+    Credentials -- "provider" --> Browser["Android browser<br/>OIDC authorization code with PKCE"]
+    Browser --> Headless["Paperless Headless sign-in<br/>and session cleanup"]
     Token -- "MFA code is required" --> Credentials
     Token --> Version["GET /api/ui_settings/<br/>read X-Version and X-Api-Version"]
+    Credentials -- "API token" --> Version
+    Headless --> Version
     Version -- "API version below 10" --> Failed
     Version --> Inbox["Inbox"]
     Token -- "wrong password, throttled" --> Failed
 ```
 
 Paperless-ngx sends its version headers only to a signed-in user, so the first check needs another signal. `OPTIONS /api/token/` needs no sign-in, and Paperless-ngx 3.x answers it with JSON that names its token view, "Paperless Obtain Auth Token". A server that cannot speak API version 10 answers 406. The version is read after sign-in. The probe counts against the same limit as the token request, five a minute.
+
+If your server uses OpenID Connect, Waraq can also sign in in your Android browser. See [the OIDC setup guide](docs/oidc.md).
 
 ## Build for Android
 
@@ -342,3 +348,12 @@ You need Bun and Docker.
    ```
 
 To test another Paperless-ngx release, set `PAPERLESS_VERSION` when you start the server, for example `PAPERLESS_VERSION=3.0.0 dev/test-server.sh up`. Run `down` first, because the stored data belongs to the release that made it. To point the tests at a different server, set `PAPERLESS_TEST_URL`. The tests sign in as `admin` with the password from `dev/compose.yaml`.
+
+The local OpenID Connect fixture uses Paperless-ngx 3.4.2 and Dex 2.46.0.
+Run it separately from the standard fixture because both use port 8011.
+
+```sh
+PAPERLESS_TEST_OIDC=1 dev/test-server.sh up
+PAPERLESS_TEST_OIDC=1 bun run test:integration
+PAPERLESS_TEST_OIDC=1 dev/test-server.sh down
+```

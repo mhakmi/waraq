@@ -1,13 +1,18 @@
 import { fetch } from 'expo/fetch';
 import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { copy } from '../../src/copy';
 import { useSession } from '../../src/session';
+import { BrowserSignInOptions } from '../../src/signin/BrowserSignInOptions';
 import { type Credentials, type Server, signIn } from '../../src/signin/connect';
 import { useSignInDraft } from '../../src/signin/draft';
+import {
+  type BrowserProvider, type BrowserProviderSettings, discoverBrowserSignIn, resolveBrowserProvider, signInWithBrowser,
+} from '../../src/signin/oidc';
+import { systemBrowser } from '../../src/signin/oidc-native';
 import { touchTarget, useColors } from '../../src/theme';
 import { Button } from '../../src/ui/Button';
 import { Field } from '../../src/ui/Field';
@@ -34,7 +39,27 @@ function CredentialsForm({ server }: { server: Server }) {
   const [code, setCode] = useState<string | null>(null);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const [activeProvider, setActiveProvider] = useState<BrowserProvider | null>(null);
+  const [providers, setProviders] = useState<BrowserProvider[]>([]);
+  const [browserSetup, setBrowserSetup] = useState<(BrowserProviderSettings & { provider: BrowserProvider }) | null>(null);
+  const [browserMessage, setBrowserMessage] = useState<string | null>(null);
+  const browserInFlight = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
+  useEffect(() => {
+    if (server.isHttp) return;
+    let current = true;
+    void discoverBrowserSignIn(server, fetch).then((entries) => {
+      if (current) setProviders(entries);
+    });
+    return () => { current = false; };
+  }, [server]);
+
+  const browserBusy = activeProvider !== null;
   const ready =
     method === 'token' ? token.trim() !== '' : username.trim() !== '' && password !== '' && code?.trim() !== '';
 
@@ -65,6 +90,64 @@ function CredentialsForm({ server }: { server: Server }) {
     router.push('/sign-in/failed');
   }
 
+  async function onBrowserSignIn(selected: BrowserProvider, settings?: BrowserProviderSettings) {
+    if (browserInFlight.current) return;
+    browserInFlight.current = true;
+    setActiveProvider(selected);
+    setBrowserMessage(null);
+    try {
+      if (!settings && (selected.clientId === null || selected.discoveryUrl === null)) {
+        setBrowserSetup((previous) =>
+          previous?.provider.id === selected.id && previous.provider.clientId === selected.clientId
+            ? { ...previous, provider: selected }
+            : { provider: selected, clientId: '', discoveryUrl: '' });
+        return;
+      }
+      const provider = resolveBrowserProvider(selected, settings);
+      if (!provider) {
+        setBrowserMessage(copy.signIn.browserInvalidSettings);
+        return;
+      }
+      if (!settings) setBrowserSetup(null);
+
+      const result = await signInWithBrowser(server, provider, { ...systemBrowser, request: fetch });
+      if (!mounted.current) return;
+      switch (result.kind) {
+        case 'cancelled':
+          return;
+        case 'failed':
+          setBrowserMessage(copy.signIn.browserFailed);
+          return;
+        case 'missing_token':
+          setBrowserMessage(copy.signIn.browserMissingToken);
+          return;
+        case 'account_unavailable':
+          setBrowserMessage(copy.signIn.browserAccountUnavailable);
+          return;
+        case 'second_factor_required':
+          setBrowserMessage(copy.signIn.browserPaperlessMfa);
+          return;
+        case 'token': {
+          const connection = await signIn(
+            server, result, (url, init) => fetch(url, { ...init, redirect: 'error', credentials: 'omit' }), Date.now(),
+          );
+          if (!mounted.current) return;
+          if (connection.kind === 'signed_in') {
+            await session.signIn(connection.stored);
+          } else {
+            setBrowserMessage(copy.signIn.browserFailed);
+          }
+          return;
+        }
+      }
+    } catch {
+      if (mounted.current) setBrowserMessage(copy.signIn.browserFailed);
+    } finally {
+      browserInFlight.current = false;
+      if (mounted.current) setActiveProvider(null);
+    }
+  }
+
   return (
     <SafeAreaView style={styles.fill}>
       <BackBar />
@@ -80,6 +163,52 @@ function CredentialsForm({ server }: { server: Server }) {
             <Icon name="alert" color={colors.warning} size={18} />
             <Text style={[styles.grow, styles.noticeText, { color: colors.ink }]}>{copy.signIn.plainHttpWarning}</Text>
           </View>
+        )}
+
+        {!server.isHttp && (
+          <BrowserSignInOptions
+            providers={providers}
+            activeProvider={activeProvider}
+            disabled={busy}
+            onSelect={(provider) => void onBrowserSignIn(provider)}
+          >
+            {browserSetup !== null && (
+              <View style={styles.browserSettings}>
+                <Text accessibilityRole="header" style={[styles.body, { color: colors.ink }]}>
+                  {copy.signIn.browserProviderSettings(browserSetup.provider.name)}
+                </Text>
+                {browserSetup.provider.clientId === null && (
+                  <Field
+                    label={copy.signIn.browserClientId}
+                    value={browserSetup.clientId}
+                    onChangeText={(clientId) => setBrowserSetup({ ...browserSetup, clientId })}
+                    plainText
+                  />
+                )}
+                {browserSetup.provider.discoveryUrl === null && (
+                  <Field
+                    label={copy.signIn.browserDiscoveryUrl}
+                    value={browserSetup.discoveryUrl}
+                    onChangeText={(discoveryUrl) => setBrowserSetup({ ...browserSetup, discoveryUrl })}
+                    keyboardType="url"
+                    autoComplete="url"
+                    plainText
+                  />
+                )}
+                <Button
+                  label={copy.signIn.continue}
+                  onPress={() => void onBrowserSignIn(browserSetup.provider, browserSetup)}
+                  disabled={busy || browserBusy}
+                  variant="outline"
+                />
+              </View>
+            )}
+            {browserMessage !== null && (
+              <Text accessibilityLiveRegion="polite" style={[styles.noticeText, { color: colors.ink }]}>
+                {browserMessage}
+              </Text>
+            )}
+          </BrowserSignInOptions>
         )}
 
         <View style={styles.stack}>
@@ -141,7 +270,7 @@ function CredentialsForm({ server }: { server: Server }) {
               plainText
             />
           )}
-          <Button label={copy.signIn.signIn} onPress={onSignIn} large busy={busy} disabled={!ready} />
+          <Button label={copy.signIn.signIn} onPress={onSignIn} large busy={busy} disabled={!ready || browserBusy} />
           <View style={styles.center}>
             <Button
               label={method === 'password' ? copy.signIn.useToken : copy.signIn.usePassword}
@@ -175,5 +304,6 @@ const styles = StyleSheet.create({
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingBlock: 12, paddingInline: 14, borderRadius: 12, marginBlockEnd: 16 },
   noticeText: { fontSize: 14.5 },
   stack: { gap: 16 },
+  browserSettings: { gap: 8 },
   iconButton: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
 });

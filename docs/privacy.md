@@ -1,10 +1,10 @@
 # Waraq privacy policy
 
-Last updated: 31 October 2026
+Last updated: 7 December 2026
 
 Waraq is an Android app for Paperless-ngx servers that you run yourself. Mohammed Hakmi makes Waraq. It is an independent app, and it is not made by or affiliated with the Paperless-ngx project.
 
-Waraq has no server of its own. It talks only to the Paperless-ngx server whose address you type in. The one exception is Google's document scanner, described below. Waraq adds no analytics, no ads, and no crash reporting service of its own.
+Waraq has no server of its own. It talks to the Paperless-ngx server whose address you type in. If you choose OpenID Connect sign-in, it also talks to your identity provider. Google's document scanner is described below. Waraq adds no analytics, no ads, and no crash reporting service of its own.
 
 ## What Waraq keeps on your phone
 
@@ -18,21 +18,21 @@ Android's backup is turned off for Waraq, so none of this goes into your Google 
 
 ## What Waraq sends, and where
 
-Apart from Google's document scanner, described in the next section, Waraq sends data only to your own Paperless-ngx server, and through any proxy you put in front of it:
+Waraq sends the following to your Paperless-ngx server, and through any proxy you put in front of it:
 
 - your username and password or API token, to sign in,
 - requests to list, search, open, and edit your documents, notes, labels, and saved views,
 - the documents that you scan, pick, or share into Waraq. Waraq turns them into PDFs on the phone first.
 
-Waraq does not send your documents or your account details to the maker of Waraq or to anyone else.
+With OpenID Connect, your browser signs in to your identity provider. Waraq reads the provider's configuration and exchanges the one-time authorization code with the provider over HTTPS. It sends the resulting ID token to your Paperless-ngx server to get its API token.
+
+Waraq does not send your documents or your account details to the maker of Waraq.
 
 If your server address starts with `https://`, the connection is encrypted. Waraq also allows plain `http://` for addresses on a home network or a VPN, and it warns you when you use one. That traffic is not encrypted.
 
 ## Google's document scanner
 
 To scan paper, Waraq opens Google's document scanner, which is part of Google Play services on your phone. The scanner runs on the phone and gives Waraq only the pages that you keep. Google's ML Kit, which the scanner is built on, sends Google diagnostic and usage data, such as device and app information and performance numbers, with an identifier for each installation. Google says it does not pass this data to third parties. Read Google's [ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) for the details. Google Play services has its own terms with Google.
-
-Apart from the scanner, Waraq uses no third-party service.
 
 ## Permissions
 

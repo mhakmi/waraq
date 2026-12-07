@@ -1,0 +1,28 @@
+# Synthetic accounts and clients for the local OIDC tests.
+issuer: http://dex:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+  pkce:
+    enforce: true
+    codeChallengeMethodsSupported: [S256]
+staticClients:
+  - id: waraq-paperless-fixture
+    name: Paperless OIDC fixture
+    secret: waraq-dex-local-fixture-client-secret
+    redirectURIs:
+      - http://localhost:8011/accounts/oidc/dex/login/callback/
+  - id: waraq-native-fixture
+    name: Waraq native OIDC fixture
+    public: true
+    redirectURIs:
+      - dev.mhakmi.waraq://oidc-callback
+enablePasswordDB: true
+staticPasswords:
+  - email: waraq-oidc@example.test
+    username: waraq-oidc
+    userID: d9d50ffa-7725-4305-a216-f770e8075cfd
+    hash: '$2b$10$PCNUUQi.ByGu938OZuYdhOL/wK.663zN/keNU1t76teA/VfluQlbC'

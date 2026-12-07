@@ -5,7 +5,7 @@ import brand from './src/brand.json';
 const config: ExpoConfig = {
   name: brand.displayName,
   slug: brand.slug,
-  scheme: brand.slug,
+  scheme: [brand.slug, brand.androidPackage],
   version: '0.3.2',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
